@@ -5,13 +5,27 @@ import { ShoppingBag, ArrowLeft } from 'lucide-react';
 import { useSafeCart } from '@/features/cart/store/useCartStore';
 
 export const FloatingCartBar: React.FC = () => {
-  const { items, cartCount: totalCount, subtotal, setCartOpen, isMounted } = useSafeCart();
-  if (!isMounted || items.length === 0) return null;
+  const {
+    items,
+    cartCount: totalCount,
+    subtotal,
+    setCartOpen,
+    isMounted,
+    isOpen,
+    isCheckoutOpen,
+    selectedProductForOptions,
+  } = useSafeCart();
 
-  if (items.length === 0) return null;
+  // إخفاء شريط السلة العائم تلقائياً عند فتح أي نافذة أو درج حتى لا يتراكم فوق الشاشة أو في خرائط Clarity
+  if (!isMounted || items.length === 0 || isOpen || isCheckoutOpen || Boolean(selectedProductForOptions)) {
+    return null;
+  }
 
   return (
-    <div className="fixed bottom-4 inset-x-4 max-w-lg mx-auto z-40 animate-in slide-in-from-bottom-6 duration-300">
+    <div
+      data-clarity-region="floating-cart"
+      className="fixed bottom-3.5 inset-x-4 max-w-lg mx-auto z-40 pb-[env(safe-area-inset-bottom)] animate-in slide-in-from-bottom-6 duration-300"
+    >
       <button
         onClick={() => setCartOpen(true)}
         className="w-full min-h-[52px] bg-gradient-to-r from-red-600 via-red-600 to-amber-600 text-white rounded-2xl px-4 py-3 flex items-center justify-between shadow-2xl shadow-red-600/40 ring-1 ring-white/20 active:scale-[0.98] transition-all"

@@ -336,10 +336,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full sm:max-w-md max-h-[95vh] bg-white border border-stone-200 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
+        className="relative w-full sm:max-w-md max-h-[88dvh] bg-white border border-stone-200 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
       >
+        {/* مقبض السحب للموبايل */}
+        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
+          <div className="w-10 h-1 rounded-full bg-stone-300" />
+        </div>
+
         {/* الهيدر */}
-        <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between shrink-0">
           <h3 className="text-base font-black text-stone-900">إتمام الطلب</h3>
           <button
             type="button"
@@ -395,7 +400,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           </div>
         ) : (
           /* نموذج البيانات */
-          <div className="p-4 overflow-y-auto space-y-4">
+          <div className="p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain space-y-4">
             {errorMsg && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2 animate-pulse">
                 <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />

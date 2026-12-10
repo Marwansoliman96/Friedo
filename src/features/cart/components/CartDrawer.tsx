@@ -25,10 +25,23 @@ export const CartDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-stone-50/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md h-full bg-white border-r border-stone-200 flex flex-col justify-between shadow-2xl animate-in slide-in-from-left duration-300">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setCartOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/45 backdrop-blur-xs animate-in fade-in duration-200"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full sm:max-w-md max-h-[82dvh] sm:max-h-none sm:h-full bg-white border-t sm:border-t-0 sm:border-r border-stone-200 rounded-t-3xl sm:rounded-none flex flex-col overflow-hidden shadow-2xl"
+      >
+        {/* مقبض السحب للموبايل */}
+        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
+          <div className="w-10 h-1 rounded-full bg-stone-300" />
+        </div>
+
         {/* الهيدر */}
-        <div className="p-4 border-b border-stone-200 flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-red-500" />
             <h2 className="text-base font-black text-stone-900">سلة الطلبات</h2>
@@ -57,9 +70,9 @@ export const CartDrawer: React.FC = () => {
         </div>
 
         {/* قائمة الأصناف */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
           {items.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-stone-400">
+            <div className="py-10 sm:h-full flex flex-col items-center justify-center text-center space-y-3 text-stone-400">
               <ShoppingBag className="w-12 h-12 stroke-[1.5]" />
               <p className="text-sm font-bold text-stone-500">سلتك فارغة حالياً</p>
               <p className="text-xs text-stone-400">أضف بعض الوجبات اللذيذة لبدء طلبك</p>
@@ -138,7 +151,7 @@ export const CartDrawer: React.FC = () => {
 
         {/* الفوتر وزر إتمام الطلب */}
         {items.length > 0 && (
-          <div className="p-4 bg-stone-50 border-t border-stone-200 space-y-3">
+          <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-stone-50 border-t border-stone-200 space-y-3 shrink-0">
             <div className="flex items-center justify-between text-xs">
               <span className="text-stone-500">المجموع الفرعي</span>
               <span className="text-base font-black text-red-600">{subtotal} ج.م</span>

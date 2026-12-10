@@ -31,6 +31,123 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isAreasModalOpen, setAreasModalOpen] = useState(false);
 
+  const isCartOpen = useCartStore((s) => s.isOpen);
+  const isCheckoutOpen = useCartStore((s) => s.isCheckoutOpen);
+  const selectedProductForOptions = useCartStore((s) => s.selectedProductForOptions);
+  const setCartOpen = useCartStore((s) => s.setCartOpen);
+  const setCheckoutOpen = useCartStore((s) => s.setCheckoutOpen);
+  const closeOptionsModal = useCartStore((s) => s.closeOptionsModal);
+
+  const anyModalOpen =
+    isCartOpen || isCheckoutOpen || Boolean(selectedProductForOptions) || isAreasModalOpen;
+
+  const modalHistoryPushedRef = useRef(false);
+  const closingFromPopStateRef = useRef(false);
+
+  // قفل تمرير الصفحة الخلفية عند فتح أي نافذة (السلة / التخصيص / إتمام الطلب / المناطق)
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyModalOpen]);
+
+  // إرسال وسم الحالة النشطة إلى Microsoft Clarity لتسهيل فلترة خرائط الحرارة (Heatmaps)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const clarityFn = (window as any).clarity;
+    if (typeof clarityFn !== 'function') return;
+
+    const activeView = isCheckoutOpen
+      ? 'checkout'
+      : isCartOpen
+        ? 'cart'
+        : selectedProductForOptions
+          ? 'options'
+          : isAreasModalOpen
+            ? 'delivery_areas'
+            : 'menu';
+
+    try {
+      clarityFn('set', 'view', activeView);
+    } catch {
+      // ignore clarity errors
+    }
+  }, [isCartOpen, isCheckoutOpen, selectedProductForOptions, isAreasModalOpen]);
+
+  // ربط زر الرجوع في الموبايل (Back) بإغلاق النافذة المفتوحة بدلاً من الخروج من الموقع
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    if (anyModalOpen && !modalHistoryPushedRef.current) {
+      window.history.pushState({ friedoModal: true }, '');
+      modalHistoryPushedRef.current = true;
+    } else if (!anyModalOpen && modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      if (!closingFromPopStateRef.current && window.history.state?.friedoModal) {
+        window.history.back();
+      }
+      closingFromPopStateRef.current = false;
+    }
+  }, [anyModalOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handlePopState = () => {
+      const store = useCartStore.getState();
+      const hasOpenOverlay =
+        store.isCheckoutOpen ||
+        store.isOpen ||
+        Boolean(store.selectedProductForOptions) ||
+        isAreasModalOpen;
+
+      if (hasOpenOverlay) {
+        closingFromPopStateRef.current = true;
+        modalHistoryPushedRef.current = false;
+        if (store.isCheckoutOpen) store.setCheckoutOpen(false);
+        if (store.isOpen) store.setCartOpen(false);
+        if (store.selectedProductForOptions) store.closeOptionsModal();
+        if (isAreasModalOpen) setAreasModalOpen(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isAreasModalOpen]);
+
+  // إغلاق النافذة المفتوحة عند الضغط على زر Escape
+  useEffect(() => {
+    if (!anyModalOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isCheckoutOpen) {
+        setCheckoutOpen(false);
+      } else if (isCartOpen) {
+        setCartOpen(false);
+      } else if (selectedProductForOptions) {
+        closeOptionsModal();
+      } else if (isAreasModalOpen) {
+        setAreasModalOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    anyModalOpen,
+    isCheckoutOpen,
+    isCartOpen,
+    selectedProductForOptions,
+    isAreasModalOpen,
+    setCheckoutOpen,
+    setCartOpen,
+    closeOptionsModal,
+  ]);
+
   const isManualScrollingRef = useRef(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const activeSectionRef = useRef(activeSection);
@@ -215,7 +332,7 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
         onClose={() => setAreasModalOpen(false)}
         deliveryAreas={deliveryAreas}
       />
-      <FloatingCartBar />
+      {!isAreasModalOpen && <FloatingCartBar />}
       <CartDrawer />
       <CheckoutModal deliveryAreas={deliveryAreas} restaurantInfo={restaurantInfo} />
     </div>

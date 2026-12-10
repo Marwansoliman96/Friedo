@@ -390,14 +390,19 @@ export const OptionSelectorModal: React.FC = () => {
       onClick={(e) => {
         if (e.target === e.currentTarget) closeOptionsModal();
       }}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/70 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-200"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full sm:max-w-lg max-h-[92vh] bg-white border border-stone-200/90 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
+        className="relative w-full sm:max-w-lg max-h-[84dvh] sm:max-h-[88dvh] bg-white border border-stone-200/90 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
       >
+        {/* مقبض السحب للموبايل */}
+        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center bg-stone-50/50 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-stone-300" />
+        </div>
+
         {/* رأس المودال مع صورة الصنف والاسم */}
-        <div className="relative px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/50">
+        <div className="relative px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {product.image_url ? (
               <div className="relative w-14 h-14 rounded-2xl overflow-hidden bg-stone-100 shrink-0 border border-stone-200/80 shadow-xs">
@@ -434,7 +439,7 @@ export const OptionSelectorModal: React.FC = () => {
         )}
 
         {/* محتوى المجموعات أو شاشة اختيار الكمية للأصناف المباشرة */}
-        <div className="p-4 overflow-y-auto space-y-6 text-right flex-1">
+        <div className="p-4 overflow-y-auto overscroll-contain space-y-5 text-right flex-1">
           {groups.length === 0 ? (
             <div className="py-2 flex flex-col items-center justify-center text-center space-y-5">
               {product.description && (
@@ -717,7 +722,7 @@ export const OptionSelectorModal: React.FC = () => {
         </div>
 
         {/* ذيل المودال (الكمية الإجمالية + السعر + زر الإضافة) */}
-        <div className="p-4 border-t border-stone-100 bg-white space-y-3">
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-stone-100 bg-white space-y-3 shrink-0">
           <div className="flex items-center justify-between">
             {/* كمية الوجبة الرئيسية */}
             {groups.length === 0 ? (
