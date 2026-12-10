@@ -36,13 +36,15 @@ export function formatItemGroupedOptions(item: CartItem): string[] {
       const groupName = opt.group_name?.trim() || 'خيارات الصنف';
       let text = opt.item_name;
 
-      // 1. حساب وتوضيح كمية الخيار الداخلي
-      if (opt.quantity > 1) {
+      // 1. حساب وتوضيح كمية الخيار الداخلي (يُذكر العدد دائماً لخيارات الكمية quantity أو عند وجود أكثر من قطعة)
+      const isQuantityOption = opt.selection_type === 'quantity';
+      const optQty = Number(opt.quantity) || 1;
+      if (isQuantityOption || optQty > 1) {
         if (item.quantity > 1) {
-          const totalQty = opt.quantity * item.quantity;
-          text += ` (×${opt.quantity} للوجبة — إجمالي: ${totalQty})`;
+          const totalQty = optQty * item.quantity;
+          text += ` (×${optQty} للوجبة — إجمالي: ${totalQty})`;
         } else {
-          text += ` (×${opt.quantity})`;
+          text += ` (×${optQty})`;
         }
       }
 
