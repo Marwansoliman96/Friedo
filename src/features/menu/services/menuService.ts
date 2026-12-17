@@ -1,7 +1,137 @@
 import { supabase } from '@/shared/lib/supabase/client';
-import type { Product, ProductOption, MenuSection, DeliveryArea, RestaurantInfo } from '@/shared/types';
+import type { Product, ProductOption, MenuSection, DeliveryArea, RestaurantInfo, WebsiteOrderingSettings, WebsiteOrderingMode } from '@/shared/types';
 import fallbackData from '@/data/friedo_data.json';
 import fallbackMenu from '@/data/menu_fallback.json';
+
+export const DEFAULT_WEBSITE_ORDERING_SETTINGS: WebsiteOrderingSettings = {
+  orderingMode: 'force_open',
+  openTime: '12:00',
+  closeTime: '04:00',
+  enableDelivery: true,
+  enablePickup: true,
+};
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function normalizeWebsiteOrderingSettings(
+  raw?: Partial<WebsiteOrderingSettings> | null
+): WebsiteOrderingSettings {
+  const mode = raw?.orderingMode;
+  const orderingMode: WebsiteOrderingMode =
+    mode === 'force_open' || mode === 'force_closed' || mode === 'schedule'
+      ? mode
+      : DEFAULT_WEBSITE_ORDERING_SETTINGS.orderingMode;
+
+  const openTime =
+    typeof raw?.openTime === 'string' && TIME_PATTERN.test(raw.openTime.trim())
+      ? raw.openTime.trim()
+      : DEFAULT_WEBSITE_ORDERING_SETTINGS.openTime;
+
+  const closeTime =
+    typeof raw?.closeTime === 'string' && TIME_PATTERN.test(raw.closeTime.trim())
+      ? raw.closeTime.trim()
+      : DEFAULT_WEBSITE_ORDERING_SETTINGS.closeTime;
+
+  return {
+    orderingMode,
+    openTime,
+    closeTime,
+    enableDelivery: typeof raw?.enableDelivery === 'boolean' ? raw.enableDelivery : true,
+    enablePickup: typeof raw?.enablePickup === 'boolean' ? raw.enablePickup : true,
+  };
+}
+
+function formatTime24ToArabic12h(timeStr: string): string {
+  const match = TIME_PATTERN.exec(timeStr.trim());
+  if (!match) return timeStr;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  const period = hour24 >= 12 ? 'م' : 'ص';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+export function evaluateWebsiteOrderingStatus(
+  settings?: WebsiteOrderingSettings | null,
+  referenceDate: Date = new Date()
+): { isOpen: boolean; badgeText: string; detailText: string } {
+  const s = normalizeWebsiteOrderingSettings(settings);
+  const hasAnyChannel = s.enableDelivery || s.enablePickup;
+
+  if (!hasAnyChannel) {
+    return {
+      isOpen: false,
+      badgeText: 'مغلق حالياً',
+      detailText: 'تم إيقاف التوصيل والاستلام مؤقتاً — المنيو للتصفح فقط',
+    };
+  }
+
+  if (s.orderingMode === 'force_closed') {
+    return {
+      isOpen: false,
+      badgeText: 'مغلق مؤقتاً',
+      detailText: 'استقبال الطلبات الأونلاين موقوف مؤقتاً من إدارة المطعم',
+    };
+  }
+
+  if (s.orderingMode === 'force_open') {
+    return {
+      isOpen: true,
+      badgeText: 'مفتوح للطلب',
+      detailText: 'متاح لاستقبال الطلبات الآن',
+    };
+  }
+
+  // Schedule mode using Africa/Cairo timezone
+  let hour = referenceDate.getHours();
+  let minute = referenceDate.getMinutes();
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Cairo',
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(referenceDate);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value ?? NaN);
+    const m = Number(parts.find((p) => p.type === 'minute')?.value ?? NaN);
+    if (Number.isFinite(h) && Number.isFinite(m)) {
+      hour = h === 24 ? 0 : h;
+      minute = m;
+    }
+  } catch {
+    // fallback to device clock
+  }
+
+  const nowMinutes = hour * 60 + minute;
+  const [oh, om] = s.openTime.split(':').map(Number);
+  const [ch, cm] = s.closeTime.split(':').map(Number);
+  const openMinutes = oh * 60 + om;
+  const closeMinutes = ch * 60 + cm;
+
+  const isWithinSchedule =
+    openMinutes === closeMinutes
+      ? true
+      : openMinutes < closeMinutes
+        ? nowMinutes >= openMinutes && nowMinutes < closeMinutes
+        : nowMinutes >= openMinutes || nowMinutes < closeMinutes;
+
+  const openLabel = formatTime24ToArabic12h(s.openTime);
+  const closeLabel = formatTime24ToArabic12h(s.closeTime);
+
+  if (isWithinSchedule) {
+    return {
+      isOpen: true,
+      badgeText: 'مفتوح للطلب',
+      detailText: `مفتوح الآن (${openLabel} - ${closeLabel})`,
+    };
+  }
+
+  return {
+    isOpen: false,
+    badgeText: 'مغلق حالياً',
+    detailText: `خارج مواعيد الطلب (يفتح الساعة ${openLabel} حتى ${closeLabel})`,
+  };
+}
 
 const env = (import.meta.env || {}) as Record<string, string | undefined>;
 
@@ -26,6 +156,7 @@ export interface MenuDataResult {
   sections: MenuSection[];
   allProducts: Product[];
   deliveryAreas: DeliveryArea[];
+  websiteOrdering?: WebsiteOrderingSettings;
 }
 
 /**
@@ -175,7 +306,7 @@ export async function getMenuData(): Promise<MenuDataResult> {
 
   try {
     // استدعاء جداول Supabase بالتوازي التام لتوفير 60-70% من وقت الشبكة
-    const [prodRes, optRes, areaRes] = await Promise.all([
+    const [prodRes, optRes, areaRes, settingsRes] = await Promise.all([
       supabase
         .from('products')
         .select('*')
@@ -193,6 +324,11 @@ export async function getMenuData(): Promise<MenuDataResult> {
         .from('delivery_areas')
         .select('*')
         .eq('tenant_id', TENANT_ID),
+      supabase
+        .from('store_settings')
+        .select('setting_key, setting_value')
+        .eq('tenant_id', TENANT_ID)
+        .in('setting_key', ['general_store_settings', 'website_ordering_settings']),
     ]);
 
     const dbProducts =
@@ -206,7 +342,34 @@ export async function getMenuData(): Promise<MenuDataResult> {
     const dbAreas =
       areaRes.data && areaRes.data.length > 0 ? areaRes.data : fallbackAreas;
 
-    const result = processMenuData(dbProducts, dbOptions, dbAreas, defaultRestaurantInfo);
+    const settingsRows = (settingsRes?.data || []) as Array<{
+      setting_key: string;
+      setting_value: any;
+    }>;
+    const generalRow = settingsRows.find((r) => r.setting_key === 'general_store_settings');
+    const websiteRow = settingsRows.find((r) => r.setting_key === 'website_ordering_settings');
+
+    const rawStore = (generalRow?.setting_value || {}) as {
+      storeName?: string;
+      phone?: string;
+      logoBase64?: string;
+    };
+
+    const resolvedRestaurantInfo: RestaurantInfo = {
+      ...defaultRestaurantInfo,
+      ...(rawStore.storeName?.trim() ? { name: rawStore.storeName.trim() } : {}),
+      ...(rawStore.phone?.trim() ? { phone: rawStore.phone.trim() } : {}),
+      ...(rawStore.logoBase64?.trim() ? { logo: rawStore.logoBase64.trim() } : {}),
+    };
+
+    const websiteOrdering = websiteRow?.setting_value
+      ? normalizeWebsiteOrderingSettings(websiteRow.setting_value)
+      : DEFAULT_WEBSITE_ORDERING_SETTINGS;
+
+    const result: MenuDataResult = {
+      ...processMenuData(dbProducts, dbOptions, dbAreas, resolvedRestaurantInfo),
+      websiteOrdering,
+    };
 
     // حفظ النتيجة الحديثة في الكاش المحلي للمتصفح
     if (typeof window !== 'undefined') {

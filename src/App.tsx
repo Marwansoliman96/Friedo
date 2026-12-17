@@ -28,6 +28,7 @@ export function App() {
       restaurantInfo={menuData.restaurantInfo}
       sections={menuData.sections}
       deliveryAreas={menuData.deliveryAreas}
+      websiteOrdering={menuData.websiteOrdering}
     />
   );
 }

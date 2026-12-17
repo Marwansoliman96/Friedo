@@ -76,6 +76,16 @@ export interface CartItem {
   options_summary?: string;
 }
 
+export type WebsiteOrderingMode = 'schedule' | 'force_open' | 'force_closed';
+
+export interface WebsiteOrderingSettings {
+  orderingMode: WebsiteOrderingMode;
+  openTime: string;
+  closeTime: string;
+  enableDelivery: boolean;
+  enablePickup: boolean;
+}
+
 export interface RestaurantInfo {
   name: string;
   description: string;

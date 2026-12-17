@@ -4,9 +4,13 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, Bike, Store, Send, CheckCircle2, AlertCircle, MapPin, ChevronDown, Loader2 } from 'lucide-react';
 import { useCartStore } from '@/features/cart/store/useCartStore';
 import { supabase } from '@/shared/lib/supabase/client';
-import { TENANT_ID } from '@/features/menu/services/menuService';
+import {
+  TENANT_ID,
+  evaluateWebsiteOrderingStatus,
+  normalizeWebsiteOrderingSettings,
+} from '@/features/menu/services/menuService';
 import fallbackData from '@/data/friedo_data.json';
-import type { DeliveryArea, RestaurantInfo } from '@/shared/types';
+import type { DeliveryArea, RestaurantInfo, WebsiteOrderingSettings } from '@/shared/types';
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppUrls,
@@ -37,6 +41,7 @@ const getBusinessDate = (): string => {
 interface CheckoutModalProps {
   deliveryAreas: DeliveryArea[];
   restaurantInfo: RestaurantInfo;
+  websiteOrdering?: WebsiteOrderingSettings;
 }
 
 /**
@@ -67,7 +72,16 @@ const isValidPhonePrefixLive = (digits: string): boolean => {
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   deliveryAreas,
   restaurantInfo,
+  websiteOrdering,
 }) => {
+  const normalizedOrdering = useMemo(
+    () => normalizeWebsiteOrderingSettings(websiteOrdering),
+    [websiteOrdering]
+  );
+  const orderingStatus = useMemo(
+    () => evaluateWebsiteOrderingStatus(normalizedOrdering),
+    [normalizedOrdering]
+  );
   const isCheckoutOpen = useCartStore((s) => s.isCheckoutOpen);
   const setCheckoutOpen = useCartStore((s) => s.setCheckoutOpen);
   const items = useCartStore((s) => s.items);
@@ -137,6 +151,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => clearTimeout(timer);
   }, [phoneLimitWarning]);
 
+  // ضبط نوع الطلب تلقائياً إذا كانت إحدى القناتين معطلة من إعدادات المطعم
+  useEffect(() => {
+    if (orderType === 'delivery' && !normalizedOrdering.enableDelivery && normalizedOrdering.enablePickup) {
+      setOrderType('pickup');
+    } else if (orderType === 'pickup' && !normalizedOrdering.enablePickup && normalizedOrdering.enableDelivery) {
+      setOrderType('delivery');
+    }
+  }, [orderType, normalizedOrdering.enableDelivery, normalizedOrdering.enablePickup]);
+
   if (!isCheckoutOpen) return null;
 
   const hasInvalidPhonePrefix = !isValidPhonePrefixLive(customerPhone);
@@ -149,6 +172,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // إرسال وتأكيد الطلب الموحد: تسجيل فوري في قاعدة البيانات والداشبورد + إرسال للواتساب
   const handleSubmit = async () => {
+    if (!orderingStatus.isOpen) {
+      setErrorMsg(orderingStatus.detailText);
+      return;
+    }
+    if (orderType === 'delivery' && !normalizedOrdering.enableDelivery) {
+      setErrorMsg('خدمة التوصيل المنزلي غير متاحة حالياً.');
+      return;
+    }
+    if (orderType === 'pickup' && !normalizedOrdering.enablePickup) {
+      setErrorMsg('خدمة الاستلام من الفرع غير متاحة حالياً.');
+      return;
+    }
+
     // التحقق من الحقول الإلزامية مع التركيز التلقائي على الحقل الناقص
     if (!customerName.trim()) {
       setInvalidField('name');
@@ -416,9 +452,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <div className="grid grid-cols-2 gap-2 bg-stone-50 p-1 rounded-2xl border border-stone-200">
               <button
                 type="button"
-                onClick={() => setOrderType('delivery')}
+                disabled={!normalizedOrdering.enableDelivery}
+                onClick={() => normalizedOrdering.enableDelivery && setOrderType('delivery')}
                 className={`min-h-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                  orderType === 'delivery'
+                  !normalizedOrdering.enableDelivery
+                    ? 'opacity-40 cursor-not-allowed text-stone-400'
+                    : orderType === 'delivery'
                     ? 'bg-red-600 text-white shadow-md'
                     : 'text-stone-500 hover:text-stone-900'
                 }`}
@@ -428,9 +467,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setOrderType('pickup')}
+                disabled={!normalizedOrdering.enablePickup}
+                onClick={() => normalizedOrdering.enablePickup && setOrderType('pickup')}
                 className={`min-h-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                  orderType === 'pickup'
+                  !normalizedOrdering.enablePickup
+                    ? 'opacity-40 cursor-not-allowed text-stone-400'
+                    : orderType === 'pickup'
                     ? 'bg-red-600 text-white shadow-md'
                     : 'text-stone-500 hover:text-stone-900'
                 }`}
@@ -656,13 +698,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !orderingStatus.isOpen}
                 onClick={handleSubmit}
-                className={`w-full min-h-[50px] bg-gradient-to-r from-[#ff2b2b] to-[#e02424] hover:from-[#ff3d3d] hover:to-[#ff2b2b] text-white rounded-xl font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-red-600/30 active:scale-95 transition-all duration-150 cursor-pointer ${
-                  isSubmitting ? 'opacity-85 cursor-wait' : ''
+                className={`w-full min-h-[50px] bg-gradient-to-r from-[#ff2b2b] to-[#e02424] hover:from-[#ff3d3d] hover:to-[#ff2b2b] text-white rounded-xl font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-red-600/30 active:scale-95 transition-all duration-150 ${
+                  !orderingStatus.isOpen
+                    ? 'opacity-50 cursor-not-allowed'
+                    : isSubmitting
+                    ? 'opacity-85 cursor-wait'
+                    : 'cursor-pointer'
                 }`}
               >
-                {isSubmitting ? (
+                {!orderingStatus.isOpen ? (
+                  <span>الطلبات الأونلاين متوقفة حالياً</span>
+                ) : isSubmitting ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     <span>جارٍ تجهيز طلبك وفتح الواتساب...</span>

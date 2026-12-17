@@ -12,19 +12,26 @@ import { FloatingCartBar } from '@/features/cart/components/FloatingCartBar';
 import { CartDrawer } from '@/features/cart/components/CartDrawer';
 import { CheckoutModal } from '@/features/checkout/components/CheckoutModal';
 import { useCartStore } from '@/features/cart/store/useCartStore';
-import type { MenuSection, DeliveryArea, RestaurantInfo } from '@/shared/types';
+import { evaluateWebsiteOrderingStatus } from '@/features/menu/services/menuService';
+import type { MenuSection, DeliveryArea, RestaurantInfo, WebsiteOrderingSettings } from '@/shared/types';
 
 interface MenuClientShellProps {
   restaurantInfo: RestaurantInfo;
   sections: MenuSection[];
   deliveryAreas: DeliveryArea[];
+  websiteOrdering?: WebsiteOrderingSettings;
 }
 
 export const MenuClientShell: React.FC<MenuClientShellProps> = ({
   restaurantInfo,
   sections,
   deliveryAreas,
+  websiteOrdering,
 }) => {
+  const orderingStatus = useMemo(
+    () => evaluateWebsiteOrderingStatus(websiteOrdering),
+    [websiteOrdering]
+  );
   const [activeSection, setActiveSection] = useState<string>(
     sections.length > 0 ? sections[0].id : ''
   );
@@ -277,6 +284,12 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
     <div className="min-h-screen bg-[#fffdf7] text-stone-900 flex flex-col font-sans pb-36">
       <Header restaurantInfo={restaurantInfo} />
 
+      {!orderingStatus.isOpen && (
+        <div className="bg-rose-600 text-white px-4 py-2.5 text-center text-xs sm:text-sm font-bold shadow-sm">
+          <span>🔒 {orderingStatus.badgeText}: {orderingStatus.detailText}</span>
+        </div>
+      )}
+
       {!searchQuery && <HeroBanner onOpenDeliveryAreas={() => setAreasModalOpen(true)} />}
 
       <CategoryBar
@@ -334,7 +347,11 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
       />
       {!isAreasModalOpen && <FloatingCartBar />}
       <CartDrawer />
-      <CheckoutModal deliveryAreas={deliveryAreas} restaurantInfo={restaurantInfo} />
+      <CheckoutModal
+        deliveryAreas={deliveryAreas}
+        restaurantInfo={restaurantInfo}
+        websiteOrdering={websiteOrdering}
+      />
     </div>
   );
 };
