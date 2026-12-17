@@ -270,42 +270,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const trackingToken = generateShortTrackingToken(8);
     const tenantId = TENANT_ID;
-
-    // تجهيز نص رسالة الواتساب وفق التنسيق المعتمد لمطعم Friedo وشكل الطلبات الجديد
-    const rawMessage = buildWhatsAppOrderMessage({
-      trackingToken,
-      orderType,
-      customerName,
-      customerPhone,
-      areaName: selectedArea?.name,
-      addressDetails,
-      notes,
-      items,
-      subtotal,
-      deliveryFee,
-      grandTotal,
-    });
-
-    const { waUrl, nativeWaUrl } = buildWhatsAppUrls(targetPhone, rawMessage);
-    setLastOrderWaUrl(waUrl);
+    let displayOrderCode = trackingToken;
+    let waUrl = '';
+    let nativeWaUrl = '';
 
     try {
-      // 1. تسجيل الطلب في Google Sheet (Fire-and-Forget بدون أي تعطيل للواجهة)
-      sendOrderToGoogleSheetFireAndForget({
-        trackingToken,
-        customerName,
-        customerPhone,
-        orderType,
-        area: selectedArea?.name,
-        address: addressDetails,
-        deliveryFee,
-        notes,
-        items,
-        subtotal,
-        grandTotal,
-      });
-
-      // 2. تسجيل الطلب في جدول orders بالداشبورد في Supabase (يولّد السيرفر order_number و daily_order_number لكل مشترك)
+      // 1. تسجيل الطلب في جدول orders بالداشبورد في Supabase (يولّد السيرفر order_number و daily_order_number لكل مشترك)
       const orderPayload: any = {
         tenant_id: tenantId,
         tracking_token: trackingToken,
@@ -337,7 +307,29 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       const { data: orderData } = await Promise.race([insertPromise, timeoutPromise]);
 
-      // 2. تسجيل أصناف الطلب في جدول order_items إن وُجد المعرف
+      // استخدام رقم الطلب اليومي (daily_order_number) المولّد من السيرفر ككود ظاهر للعميل وفي الواتساب
+      if (orderData?.daily_order_number !== null && orderData?.daily_order_number !== undefined) {
+        displayOrderCode = String(orderData.daily_order_number);
+      } else if (orderData?.order_number) {
+        displayOrderCode = String(orderData.order_number);
+      }
+
+      // 2. تسجيل الطلب في Google Sheet (Fire-and-Forget بدون أي تعطيل للواجهة)
+      sendOrderToGoogleSheetFireAndForget({
+        trackingToken: displayOrderCode,
+        customerName,
+        customerPhone,
+        orderType,
+        area: selectedArea?.name,
+        address: addressDetails,
+        deliveryFee,
+        notes,
+        items,
+        subtotal,
+        grandTotal,
+      });
+
+      // 3. تسجيل أصناف الطلب في جدول order_items إن وُجد المعرف
       if (orderData?.id) {
         const orderItemsPayload = items.map((it) => ({
           tenant_id: tenantId,
@@ -359,8 +351,28 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     } catch (err) {
       console.warn('Notice saving order to Supabase:', err);
     } finally {
+      // تجهيز نص رسالة الواتساب برقم الطلب اليومي النهائي
+      const rawMessage = buildWhatsAppOrderMessage({
+        trackingToken: displayOrderCode,
+        orderType,
+        customerName,
+        customerPhone,
+        areaName: selectedArea?.name,
+        addressDetails,
+        notes,
+        items,
+        subtotal,
+        deliveryFee,
+        grandTotal,
+      });
+
+      const urls = buildWhatsAppUrls(targetPhone, rawMessage);
+      waUrl = urls.waUrl;
+      nativeWaUrl = urls.nativeWaUrl;
+
       setIsSubmitting(false);
-      setSuccessToken(trackingToken);
+      setLastOrderWaUrl(waUrl);
+      setSuccessToken(displayOrderCode);
       clearCart();
 
       // حفظ بيانات العميل لتسهيل الطلبات القادمة
@@ -379,7 +391,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         // ignore
       }
 
-      // 3. فتح وتوجيه العميل للواتساب بشكل فوري وموثوق يتجاوز حظر النوافذ المنبثقة
+      // 4. فتح وتوجيه العميل للواتساب بشكل فوري وموثوق يتجاوز حظر النوافذ المنبثقة
       openWhatsAppCheckout(waUrl, nativeWaUrl);
     }
   };
@@ -427,9 +439,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             <div className="p-3 bg-stone-50 rounded-2xl border border-stone-200 space-y-0.5">
-              <span className="text-[11px] text-stone-400 block font-bold">كود الطلب</span>
-              <span className="text-lg font-black text-red-600 font-mono tracking-wider">
-                {successToken}
+              <span className="text-[11px] text-stone-400 block font-bold">رقم الطلب</span>
+              <span className="text-lg font-black text-red-600 font-mono tracking-wider" dir="ltr">
+                #{successToken}
               </span>
             </div>
 
