@@ -368,7 +368,14 @@ export const OptionSelectorModal: React.FC = () => {
       }
     });
 
+    const sizeOpt = selectedOptionsPayload.find((o) => {
+      const gn = (o.group_name || '').toLowerCase();
+      return gn.includes('حجم') || gn.includes('size');
+    });
+
     addItem(product, quantity, {
+      product_id: product.id,
+      ...(sizeOpt ? { size: { name: sizeOpt.item_name, price: sizeOpt.unit_price } } : {}),
       selectedOptions: selectedOptionsPayload,
       notes: notes.trim() || undefined,
     });

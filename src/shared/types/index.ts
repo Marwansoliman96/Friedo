@@ -56,11 +56,13 @@ export interface SelectedCustomOption {
 }
 
 export interface CartCustomizations {
+  product_id?: string;
   size?: { name: string; price: number };
   extras?: Array<{ name: string; price: number; quantity?: number }>;
   removals?: string[];
   sauce?: { name: string; price: number };
   notes?: string;
+  options_summary?: string;
   selectedOptions?: SelectedCustomOption[];
 }
 

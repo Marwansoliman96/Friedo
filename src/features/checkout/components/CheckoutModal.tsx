@@ -293,7 +293,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           quantity: it.quantity,
           unit_price: it.unit_price,
           total_price: it.total_price,
-          customizations: it.customizations || {},
+          customizations: {
+            ...(it.customizations || {}),
+            product_id: it.customizations?.product_id || it.product.id,
+            ...(it.options_summary ? { options_summary: it.options_summary } : {}),
+          },
           options_summary: it.options_summary || '',
         }));
 
