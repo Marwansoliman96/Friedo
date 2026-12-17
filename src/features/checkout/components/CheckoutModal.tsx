@@ -44,6 +44,24 @@ interface CheckoutModalProps {
   websiteOrdering?: WebsiteOrderingSettings;
 }
 
+const TRACKING_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+const generateShortTrackingToken = (length = 8): string => {
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let token = '';
+  for (let i = 0; i < length; i++) {
+    token += TRACKING_ALPHABET[bytes[i] % TRACKING_ALPHABET.length];
+  }
+  return token;
+};
+
 /**
  * استخراج وتحويل الأرقام إلى أرقام إنجليزية فقط (0-9).
  */
@@ -250,7 +268,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setErrorMsg('');
     setIsSubmitting(true);
 
-    const trackingToken = 'ORD_' + Math.random().toString(36).substring(2, 9).toUpperCase();
+    const trackingToken = generateShortTrackingToken(8);
     const tenantId = TENANT_ID;
 
     // تجهيز نص رسالة الواتساب وفق التنسيق المعتمد لمطعم Friedo وشكل الطلبات الجديد
@@ -287,10 +305,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         grandTotal,
       });
 
-      // 2. تسجيل الطلب في جدول orders بالداشبورد في Supabase
+      // 2. تسجيل الطلب في جدول orders بالداشبورد في Supabase (يولّد السيرفر order_number و daily_order_number لكل مشترك)
       const orderPayload: any = {
         tenant_id: tenantId,
-        order_number: trackingToken,
         tracking_token: trackingToken,
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
