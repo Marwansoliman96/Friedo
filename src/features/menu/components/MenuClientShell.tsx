@@ -51,16 +51,6 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
   const modalHistoryPushedRef = useRef(false);
   const closingFromPopStateRef = useRef(false);
 
-  // قفل تمرير الصفحة الخلفية عند فتح أي نافذة (السلة / التخصيص / إتمام الطلب / المناطق)
-  useEffect(() => {
-    if (!anyModalOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [anyModalOpen]);
-
   // إرسال وسم الحالة النشطة إلى Microsoft Clarity لتسهيل فلترة خرائط الحرارة (Heatmaps)
   useEffect(() => {
     if (typeof window === 'undefined') return;

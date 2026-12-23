@@ -139,7 +139,19 @@ export const useCartStore = create<CartState>()(
     }),
     {
       name: 'friedo_cart_v1',
-      partialize: (state) => ({ items: state.items }),
+      partialize: (state) => ({
+        items: state.items.map((it) => ({
+          ...it,
+          product: {
+            id: it.product.id,
+            name: it.product.name,
+            category: it.product.category,
+            base_price: it.product.base_price,
+            image_url: it.product.image_url,
+            available: it.product.available,
+          },
+        })),
+      }),
     }
   )
 );

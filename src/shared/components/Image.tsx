@@ -14,6 +14,8 @@ export const Image: React.FC<ImageProps> = ({
   style,
   alt = '',
   loading,
+  decoding,
+  fetchPriority,
   ...props
 }) => {
   const fillStyle: React.CSSProperties = fill
@@ -33,6 +35,8 @@ export const Image: React.FC<ImageProps> = ({
       className={className}
       style={fillStyle}
       loading={priority ? 'eager' : (loading || 'lazy')}
+      decoding={decoding || 'async'}
+      fetchPriority={priority ? 'high' : fetchPriority}
       {...props}
     />
   );

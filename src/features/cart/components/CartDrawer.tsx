@@ -29,7 +29,7 @@ export const CartDrawer: React.FC = () => {
       onClick={(e) => {
         if (e.target === e.currentTarget) setCartOpen(false);
       }}
-      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/45 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/50 overscroll-contain animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}

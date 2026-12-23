@@ -78,7 +78,7 @@ export const SpecialOfferCard: React.FC<SpecialOfferCardProps> = ({ product, ind
             fill
             sizes="(max-width: 640px) 82vw, 310px"
             style={{ objectFit: 'cover' }}
-            loading="lazy"
+            priority={index === 0}
             className={isAvailable ? 'group-hover:scale-104 transition-transform duration-500 ease-out' : ''}
           />
         ) : (
