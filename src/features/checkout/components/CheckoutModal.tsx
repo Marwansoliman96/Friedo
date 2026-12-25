@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Bike, Store, Send, CheckCircle2, AlertCircle, MapPin, ChevronDown, Loader2 } from 'lucide-react';
+import { X, Bike, Store, Send, CheckCircle2, AlertCircle, MapPin, ChevronDown, Loader2, PackageSearch } from 'lucide-react';
 import { useCartStore } from '@/features/cart/store/useCartStore';
-import { supabase } from '@/shared/lib/supabase/client';
 import {
   TENANT_ID,
   evaluateWebsiteOrderingStatus,
@@ -17,50 +16,14 @@ import {
   openWhatsAppCheckout,
 } from '@/features/checkout/utils/whatsappMessage';
 import { sendOrderToGoogleSheetFireAndForget } from '@/features/checkout/services/googleSheetService';
-
-/**
- * دالة حساب تاريخ يوم العمل (business_date) لظروف عمل المطعم بعد منتصف الليل
- * إذا كانت الساعة بين 00:00 و 05:00 صباحاً، يُعتبر يوم العمل هو اليوم السابق
- */
-const getBusinessDate = (): string => {
-  const now = new Date();
-  if (now.getHours() < 5) {
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const y = yesterday.getFullYear();
-    const m = String(yesterday.getMonth() + 1).padStart(2, '0');
-    const d = String(yesterday.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
+import { submitPublicOrder } from '@/features/checkout/services/orderService';
 
 interface CheckoutModalProps {
   deliveryAreas: DeliveryArea[];
   restaurantInfo: RestaurantInfo;
   websiteOrdering?: WebsiteOrderingSettings;
+  onTrackOrder?: (trackingToken: string) => void;
 }
-
-const TRACKING_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
-
-const generateShortTrackingToken = (length = 8): string => {
-  const bytes = new Uint8Array(length);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  let token = '';
-  for (let i = 0; i < length; i++) {
-    token += TRACKING_ALPHABET[bytes[i] % TRACKING_ALPHABET.length];
-  }
-  return token;
-};
 
 /**
  * استخراج وتحويل الأرقام إلى أرقام إنجليزية فقط (0-9).
@@ -91,6 +54,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   deliveryAreas,
   restaurantInfo,
   websiteOrdering,
+  onTrackOrder,
 }) => {
   const normalizedOrdering = useMemo(
     () => normalizeWebsiteOrderingSettings(websiteOrdering),
@@ -155,6 +119,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [invalidField, setInvalidField] = useState<'name' | 'phone' | 'area' | 'address' | null>(null);
   const [successToken, setSuccessToken] = useState<string | null>(null);
+  const [trackingTokenForUrl, setTrackingTokenForUrl] = useState<string | null>(null);
   const [lastOrderWaUrl, setLastOrderWaUrl] = useState<string>('');
 
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -268,110 +233,72 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setErrorMsg('');
     setIsSubmitting(true);
 
-    const trackingToken = generateShortTrackingToken(8);
-    const tenantId = TENANT_ID;
-    let displayOrderCode = trackingToken;
-    let waUrl = '';
-    let nativeWaUrl = '';
-
     try {
-      // 1. تسجيل الطلب في جدول orders بالداشبورد في Supabase (يولّد السيرفر order_number و daily_order_number لكل مشترك)
-      const orderPayload: any = {
-        tenant_id: tenantId,
-        tracking_token: trackingToken,
-        customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim(),
-        order_type: orderType,
-        delivery_area: orderType === 'delivery' ? selectedArea?.name : null,
-        delivery_address: orderType === 'delivery' ? addressDetails.trim() : null,
-        delivery_fee: deliveryFee,
-        subtotal,
-        total_price: grandTotal,
+      // 1. إرسال الطلب عبر دالة RPC الآمنة submit_public_order في Supabase
+      const { data: rpcOrder, error: rpcError } = await submitPublicOrder({
+        customerName: customerName.trim(),
+        customerPhone: cleanPhone,
+        deliveryAddress: orderType === 'delivery' ? addressDetails.trim() : null,
+        orderType,
+        paymentMethod: 'cash',
+        deliveryArea: orderType === 'delivery' ? (selectedArea?.name || null) : null,
         notes: notes.trim() || null,
-        status: 'pending',
-        payment_method: 'cash',
-        payment_status: 'pending',
-        business_date: getBusinessDate(),
-      };
+        items,
+      });
 
-      // إدراج الطلب مع مهلة أمان قصيرة لتفادي أي تعليق شبكة
-      const insertPromise = supabase
-        .from('orders')
-        .insert([orderPayload])
-        .select()
-        .single();
-
-      const timeoutPromise = new Promise<{ data: any; error: any }>((resolve) =>
-        setTimeout(() => resolve({ data: null, error: new Error('timeout') }), 3500)
-      );
-
-      const { data: orderData } = await Promise.race([insertPromise, timeoutPromise]);
-
-      // استخدام رقم الطلب اليومي (daily_order_number) المولّد من السيرفر ككود ظاهر للعميل وفي الواتساب
-      if (orderData?.daily_order_number !== null && orderData?.daily_order_number !== undefined) {
-        displayOrderCode = String(orderData.daily_order_number);
-      } else if (orderData?.order_number) {
-        displayOrderCode = String(orderData.order_number);
+      if (rpcError || !rpcOrder) {
+        setErrorMsg(rpcError || 'تعذر تسجيل الطلب حالياً، يرجى المحاولة مرة أخرى.');
+        setIsSubmitting(false);
+        return;
       }
+
+      const serverTrackingToken = rpcOrder.tracking_token || '';
+      const displayOrderCode =
+        rpcOrder.daily_order_number !== null && rpcOrder.daily_order_number !== undefined
+          ? String(rpcOrder.daily_order_number)
+          : rpcOrder.order_number
+            ? String(rpcOrder.order_number)
+            : serverTrackingToken;
+
+      const finalSubtotal = Number(rpcOrder.subtotal ?? subtotal);
+      const finalDeliveryFee = Number(rpcOrder.delivery_fee ?? deliveryFee);
+      const finalTotal = Number(rpcOrder.total_price ?? grandTotal);
 
       // 2. تسجيل الطلب في Google Sheet (Fire-and-Forget بدون أي تعطيل للواجهة)
       sendOrderToGoogleSheetFireAndForget({
         trackingToken: displayOrderCode,
         customerName,
-        customerPhone,
+        customerPhone: cleanPhone,
         orderType,
         area: selectedArea?.name,
         address: addressDetails,
-        deliveryFee,
+        deliveryFee: finalDeliveryFee,
         notes,
         items,
-        subtotal,
-        grandTotal,
+        subtotal: finalSubtotal,
+        grandTotal: finalTotal,
       });
 
-      // 3. تسجيل أصناف الطلب في جدول order_items إن وُجد المعرف
-      if (orderData?.id) {
-        const orderItemsPayload = items.map((it) => ({
-          tenant_id: tenantId,
-          order_id: orderData.id,
-          product_name: it.product.name,
-          quantity: it.quantity,
-          unit_price: it.unit_price,
-          total_price: it.total_price,
-          customizations: {
-            ...(it.customizations || {}),
-            product_id: it.customizations?.product_id || it.product.id,
-            ...(it.options_summary ? { options_summary: it.options_summary } : {}),
-          },
-          options_summary: it.options_summary || '',
-        }));
-
-        await supabase.from('order_items').insert(orderItemsPayload);
-      }
-    } catch (err) {
-      console.warn('Notice saving order to Supabase:', err);
-    } finally {
-      // تجهيز نص رسالة الواتساب برقم الطلب اليومي النهائي
+      // 3. تجهيز نص رسالة الواتساب برقم الطلب اليومي النهائي المولّد من السيرفر
       const rawMessage = buildWhatsAppOrderMessage({
         trackingToken: displayOrderCode,
         orderType,
         customerName,
-        customerPhone,
+        customerPhone: cleanPhone,
         areaName: selectedArea?.name,
         addressDetails,
         notes,
         items,
-        subtotal,
-        deliveryFee,
-        grandTotal,
+        subtotal: finalSubtotal,
+        deliveryFee: finalDeliveryFee,
+        grandTotal: finalTotal,
       });
 
-      const urls = buildWhatsAppUrls(targetPhone, rawMessage);
-      waUrl = urls.waUrl;
-      nativeWaUrl = urls.nativeWaUrl;
+      const { waUrl, nativeWaUrl } = buildWhatsAppUrls(targetPhone, rawMessage);
 
       setIsSubmitting(false);
       setLastOrderWaUrl(waUrl);
+      setTrackingTokenForUrl(serverTrackingToken || null);
       setSuccessToken(displayOrderCode);
       clearCart();
 
@@ -381,7 +308,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           'friedo_customer_v1',
           JSON.stringify({
             name: customerName.trim(),
-            phone: customerPhone.trim(),
+            phone: cleanPhone,
             address: addressDetails.trim(),
             area: selectedArea?.name || '',
             orderType,
@@ -393,6 +320,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       // 4. فتح وتوجيه العميل للواتساب بشكل فوري وموثوق يتجاوز حظر النوافذ المنبثقة
       openWhatsAppCheckout(waUrl, nativeWaUrl);
+    } catch (err: any) {
+      console.warn('Error submitting order via RPC:', err);
+      setErrorMsg(err?.message || 'حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مجدداً.');
+      setIsSubmitting(false);
     }
   };
 
@@ -457,9 +388,27 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </a>
             )}
 
+            {trackingTokenForUrl && onTrackOrder && (
+              <button
+                type="button"
+                onClick={() => {
+                  const token = trackingTokenForUrl;
+                  setSuccessToken(null);
+                  setTrackingTokenForUrl(null);
+                  setCheckoutOpen(false);
+                  onTrackOrder(token);
+                }}
+                className="w-full min-h-[44px] bg-[#ff2b2b] hover:bg-[#e02424] text-white rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-red-600/20 active:scale-95 transition-all cursor-pointer"
+              >
+                <PackageSearch className="w-4 h-4" />
+                <span>متابعة حالة الطلب</span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 setSuccessToken(null);
+                setTrackingTokenForUrl(null);
                 setCheckoutOpen(false);
               }}
               className="w-full min-h-[42px] bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold text-xs cursor-pointer active:scale-95 transition-all"

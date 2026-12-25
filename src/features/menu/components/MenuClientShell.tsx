@@ -20,6 +20,7 @@ interface MenuClientShellProps {
   sections: MenuSection[];
   deliveryAreas: DeliveryArea[];
   websiteOrdering?: WebsiteOrderingSettings;
+  onTrackOrder?: (trackingToken: string) => void;
 }
 
 export const MenuClientShell: React.FC<MenuClientShellProps> = ({
@@ -27,6 +28,7 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
   sections,
   deliveryAreas,
   websiteOrdering,
+  onTrackOrder,
 }) => {
   const orderingStatus = useMemo(
     () => evaluateWebsiteOrderingStatus(websiteOrdering),
@@ -341,6 +343,7 @@ export const MenuClientShell: React.FC<MenuClientShellProps> = ({
         deliveryAreas={deliveryAreas}
         restaurantInfo={restaurantInfo}
         websiteOrdering={websiteOrdering}
+        onTrackOrder={onTrackOrder}
       />
     </div>
   );

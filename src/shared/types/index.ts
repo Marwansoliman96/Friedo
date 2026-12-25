@@ -108,3 +108,41 @@ export interface OrderSubmissionPayload {
   notes?: string;
   items: CartItem[];
 }
+
+export interface PublicOrderRpcResponse {
+  success?: boolean;
+  id?: string;
+  order_id?: string;
+  order_number?: string | number | null;
+  daily_order_number?: number | string | null;
+  tracking_token?: string;
+  subtotal?: number;
+  delivery_fee?: number;
+  total_price?: number;
+  business_date?: string;
+  status?: string;
+  message?: string;
+  error?: string;
+}
+
+export interface PublicTrackedOrderItem {
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+  notes?: string | null;
+}
+
+export interface PublicTrackedOrder {
+  id: string;
+  tenant_id?: string;
+  order_number?: string | number | null;
+  daily_order_number?: number | string | null;
+  status: string;
+  order_type: 'delivery' | 'pickup' | 'takeaway' | string;
+  total_price: number;
+  delivery_fee: number;
+  created_at: string;
+  tracking_token: string;
+  items: PublicTrackedOrderItem[];
+}
