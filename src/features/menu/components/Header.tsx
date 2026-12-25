@@ -14,7 +14,7 @@ export const Header: React.FC<HeaderProps> = ({ restaurantInfo }) => {
   const { cartCount, subtotal, setCartOpen, isMounted } = useSafeCart();
 
   return (
-    <header className="sticky top-0 z-40 bg-[#fffdf7]/90 backdrop-blur-xl border-b border-stone-200/80 shadow-xs">
+    <header className="sticky top-0 z-40 bg-[#fffdf7]/98 border-b border-stone-200/80 shadow-xs">
       <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
         {/* اللوجو والاسم */}
         <div className="flex items-center gap-2.5">

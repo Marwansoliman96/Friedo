@@ -140,7 +140,7 @@ export const TENANT_ID =
   env.NEXT_PUBLIC_TENANT_ID ||
   'b22f93a5-a92a-440c-ad9b-4d24eb33ce43';
 
-const CACHE_KEY = 'friedo_menu_cache_v2';
+const CACHE_KEY = 'friedo_menu_cache_v3';
 
 export const defaultRestaurantInfo: RestaurantInfo = {
   name: env.VITE_RESTAURANT_NAME || 'Friedo',
@@ -252,10 +252,11 @@ export function processMenuData(
  * ⚡ جلب البيانات الحقيقية فوراً لتهيئة الصفحة (0 ملّي ثانية زمن انتظار وبدون أي شاشة تحميل أو بيانات وهمية)
  */
 export function getInitialMenuData(): MenuDataResult {
-  // 1. تنظيف أي نسخ كاش قديمة من v1 لضمان ظهور النصوص والصور الجديدة فوراً
+  // 1. تنظيف أي نسخ كاش قديمة من v1 و v2 لضمان ظهور أحدث البيانات ومنع اهتزاز التخطيط (CLS)
   if (typeof window !== 'undefined') {
     try {
       localStorage.removeItem('friedo_menu_cache_v1');
+      localStorage.removeItem('friedo_menu_cache_v2');
     } catch {}
   }
 
