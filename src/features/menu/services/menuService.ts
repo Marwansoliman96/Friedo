@@ -140,7 +140,7 @@ export const TENANT_ID =
   env.NEXT_PUBLIC_TENANT_ID ||
   'b22f93a5-a92a-440c-ad9b-4d24eb33ce43';
 
-const CACHE_KEY = 'friedo_menu_cache_v3';
+const CACHE_KEY = 'friedo_menu_cache_v4';
 
 export const defaultRestaurantInfo: RestaurantInfo = {
   name: env.VITE_RESTAURANT_NAME || 'Friedo',
@@ -188,16 +188,22 @@ export function processMenuData(
         return 0;
       });
 
-    let cleanImage = p.image_url || '';
+    let cleanImage = (p.image_url || '').trim();
     if (cleanImage.includes('assets/images/')) {
       cleanImage = cleanImage.replace('assets/images/', '/images/');
-    } else if (cleanImage && !cleanImage.startsWith('/') && !cleanImage.startsWith('http')) {
-      cleanImage = `/images/${cleanImage}`;
+    } else if (cleanImage && !cleanImage.startsWith('http')) {
+      if (cleanImage.startsWith('/')) {
+        if (!cleanImage.startsWith('/images/') && !cleanImage.startsWith('/logo')) {
+          cleanImage = `/images${cleanImage}`;
+        }
+      } else {
+        cleanImage = `/images/${cleanImage}`;
+      }
     }
 
-    // استخدام صيغة WebP فائقة السرعة والخفة تلقائياً
+    // استخدام صيغة WebP فائقة السرعة وتوحيد حروف المسار المحلي لتوافق سيرفرات Linux/Vercel
     if (cleanImage && !cleanImage.startsWith('http')) {
-      cleanImage = cleanImage.replace(/\.(png|jpe?g)$/i, '.webp');
+      cleanImage = cleanImage.replace(/\.(png|jpe?g)$/i, '.webp').toLowerCase();
     }
 
     return {
@@ -257,6 +263,7 @@ export function getInitialMenuData(): MenuDataResult {
     try {
       localStorage.removeItem('friedo_menu_cache_v1');
       localStorage.removeItem('friedo_menu_cache_v2');
+      localStorage.removeItem('friedo_menu_cache_v3');
     } catch {}
   }
 
